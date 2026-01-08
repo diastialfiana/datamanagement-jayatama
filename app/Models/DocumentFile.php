@@ -21,6 +21,28 @@ class DocumentFile extends Model
         'sub_folder',
         'file_size'
     ];
+    
+    // Accessor: Check if file exists in storage
+    public function getFileExistsAttribute()
+    {
+        if (!$this->file_path) {
+            return false;
+        }
+        
+        return Storage::disk('public')->exists($this->file_path);
+    }
+    
+    // Accessor: Get URL safely
+    public function getFileUrlAttribute()
+    {
+        if (!$this->file_path) {
+            return null;
+        }
+        
+        // We can't strictly check file_exists here for every call if performance matters, 
+        // but for this specific issue, let's allow it or rely on the view to check file_exists property first.
+        return asset('storage/' . $this->file_path);
+    }
 
     public function document()
     {
@@ -40,11 +62,6 @@ class DocumentFile extends Model
 
         // Format: nama_dokumen_p[1-5]_[newhire|rehire]_nip.extension
         return "{$docName}_{$sub}_{$type}_{$nip}.{$ext}";
-    }
-
-    public function getFileUrlAttribute()
-    {
-        return asset('storage/' . $this->file_path);
     }
 
     public function isImage()

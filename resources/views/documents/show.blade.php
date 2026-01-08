@@ -146,25 +146,47 @@
                                                     <div class="d-flex align-items-center">
                                                         @if($file->isPdf())
                                                             <i class="fas fa-file-pdf text-danger fa-lg me-3"></i>
-                                                        @else
+                                                        @elseif($file->isImage())
                                                             <i class="fas fa-file-image text-success fa-lg me-3"></i>
+                                                        @else
+                                                            <i class="fas fa-file text-secondary fa-lg me-3"></i>
                                                         @endif
                                                         <div>
-                                                            <div class="fw-bold text-dark small mb-0">{{ $file->original_name }}</div>
+                                                            <div class="fw-bold text-dark small mb-0">
+                                                                {{ $file->original_name }}
+                                                                @if(stripos($file->original_name, 'webcam') !== false || stripos($file->original_name, 'camera') !== false)
+                                                                    <span class="badge bg-info ms-1">Webcam</span>
+                                                                @endif
+                                                            </div>
                                                             <div class="text-muted small" style="font-size: 0.75rem;">
                                                                 {{ $file->formatted_file_size }} • {{ $file->created_at->format('d/m/Y H:i') }}
                                                             </div>
                                                         </div>
                                                     </div>
                                                     <div>
-                                                        <button type="button" class="btn btn-light btn-sm text-info me-1" 
-                                                            onclick="openFilePreview('{{ $file->isImage() ? asset('storage/' . $file->file_path) : route('documents.view-file', $file->id) }}', '{{ route('documents.download-file', $file->id) }}', '{{ $file->original_name }}', '{{ $file->file_type }}')"
-                                                            title="Preview">
-                                                            <i class="fas fa-eye"></i>
-                                                        </button>
-                                                        <a href="{{ route('documents.download-file', $file->id) }}" class="btn btn-light btn-sm text-primary" title="Download">
-                                                            <i class="fas fa-download"></i>
-                                                        </a>
+                                                        @if($file->file_exists)
+                                                            <button type="button" class="btn btn-light btn-sm text-info me-1" 
+                                                                onclick="openFilePreview('{{ $file->isImage() ? asset('storage/' . $file->file_path) : route('documents.view-file', $file->id) }}', '{{ route('documents.download-file', $file->id) }}', '{{ $file->original_name }}', '{{ $file->file_type }}')"
+                                                                title="Preview">
+                                                                <i class="fas fa-eye"></i>
+                                                            </button>
+                                                            <a href="{{ route('documents.download-file', $file->id) }}" class="btn btn-light btn-sm text-primary" title="Download">
+                                                                <i class="fas fa-download"></i>
+                                                            </a>
+                                                        @else
+                                                            <button type="button" class="btn btn-light btn-sm text-secondary me-1" disabled title="File tidak tersedia">
+                                                                <i class="fas fa-eye-slash"></i>
+                                                            </button>
+                                                            <button type="button" class="btn btn-light btn-sm text-secondary" disabled title="File tidak tersedia">
+                                                                <i class="fas fa-download"></i>
+                                                            </button>
+                                                            <!-- Debug button -->
+                                                            <button type="button" class="btn btn-warning btn-sm" 
+                                                                onclick="checkFileStatus('{{ $file->id }}', '{{ $file->file_path }}')"
+                                                                title="Debug File">
+                                                                <i class="fas fa-bug"></i>
+                                                            </button>
+                                                        @endif
                                                     </div>
                                                 </div>
                                                 @endforeach
@@ -403,4 +425,26 @@
         }
     }
 </style>
+</style>
+
+<script>
+// Debug function untuk cek status file
+function checkFileStatus(fileId, filePath) {
+    fetch(`/api/check-file/${fileId}`)
+        .then(response => response.json())
+        .then(data => {
+            alert(`Status File:\n\n` +
+                  `ID: ${data.id}\n` +
+                  `Nama: ${data.original_name}\n` +
+                  `Path: ${data.file_path}\n` +
+                  `Exists in Storage: ${data.exists ? 'YA' : 'TIDAK'}\n` +
+                  `Full Path: ${data.full_path || 'N/A'}\n` +
+                  `URL: ${data.url || 'N/A'}`);
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Gagal memeriksa status file');
+        });
+}
+</script>
 @endsection

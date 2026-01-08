@@ -39,6 +39,33 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/home', [HomeController::class, 'index'])->name('home');
     Route::get('/dashboard', [HomeController::class, 'index'])->name('dashboard');
     
+    // Debug routes (hanya untuk development)
+    Route::get('/debug/webcam/{document}', [DocumentController::class, 'debugWebcamFiles'])
+        ->name('debug.webcam');
+    
+    Route::post('/debug/fix-webcam/{document}', [DocumentController::class, 'fixWebcamFiles'])
+        ->name('fix.webcam');
+    
+    // Quick debug endpoint for JS
+    Route::get('/api/check-file/{id}', function($id) {
+        $file = \App\Models\DocumentFile::find($id);
+        if (!$file) {
+            return response()->json(['error' => 'File not found'], 404);
+        }
+        
+        $exists = \Illuminate\Support\Facades\Storage::disk('public')->exists($file->file_path);
+        
+        return response()->json([
+            'id' => $file->id,
+            'original_name' => $file->original_name,
+            'file_path' => $file->file_path,
+            'exists' => $exists,
+            'full_path' => $exists ? \Illuminate\Support\Facades\Storage::disk('public')->path($file->file_path) : null,
+            'url' => $exists ? \Illuminate\Support\Facades\Storage::disk('public')->url($file->file_path) : null,
+            'category' => $file->category,
+        ]);
+    });
+    
     // Custom routes custom must be before resource to avoid masking
     Route::get('documents/download-all-zip', [DocumentController::class, 'downloadAllZip'])
         ->name('documents.download-all-zip');

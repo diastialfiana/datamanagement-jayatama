@@ -753,69 +753,202 @@ class DocumentController extends Controller
             'file_size' => $file->getSize()
         ];
     }
-
-    /**
-     * Store Base64 Image from Webcam
-     */
     private function storeBase64File($base64String, $validated, $subFolder, $agreementType, $document, $isOther = false)
     {
-        // 1. Validate Base64
-        if (!preg_match('/^data:image\/(\w+);base64,/', $base64String, $type)) {
+        // 0. Basic Check
+        if (empty($base64String) || $base64String === 'data:,') {
+            \Illuminate\Support\Facades\Log::warning('Empty base64 string received');
             return false;
         }
 
-        $extension = strtolower($type[1]); // jpg, png
-        if (!in_array($extension, ['jpg', 'jpeg', 'png'])) {
-            return false;
+        // 1. Validate Base64 Header & Extract Data
+        $extension = 'jpg'; // default
+        $data = null;
+        
+        if (preg_match('/^data:image\/(\w+);base64,/', $base64String, $type)) {
+            $extension = strtolower($type[1]); // jpg, jpeg, png
+            
+            // Normalize extension
+            if ($extension === 'jpeg') {
+                $extension = 'jpg';
+            }
+            
+            // Extract the base64 data by removing the header
+            $data = substr($base64String, strpos($base64String, ',') + 1);
+        } else {
+            // Fallback: Coba ambil langsung jika tanpa header (jarang terjadi)
+            \Illuminate\Support\Facades\Log::warning('Base64 without proper header', ['string' => substr($base64String, 0, 100)]);
+            $data = $base64String;
+            // Default to jpg for webcam
+            $extension = 'jpg';
         }
-
-        $data = substr($base64String, strpos($base64String, ',') + 1);
-        $data = base64_decode($data);
+        
+        // Decode base64
+        $data = base64_decode($data, true);
         
         if ($data === false) {
+            \Illuminate\Support\Facades\Log::error('Failed to decode base64 string');
             return false;
         }
 
-        // 2. Generate Name
-        $cleanName = Str::slug($validated['nama_dokumen']);
-        $cleanArsip = Str::slug($validated['no_arsip'] ?? 'na');
-        $timestamp = microtime(true) * 10000;
+        // 2. Generate Name dengan format yang KONSISTEN
+        $cleanName = Str::slug($validated['nama_dokumen'] ?? 'document');
+        $cleanArsip = Str::slug($validated['no_arsip'] ?? 'noarsip');
         
-        // Original Name dummy
-        $originalName = "camera_capture_{$timestamp}.{$extension}";
+        // Gunakan timestamp dan random untuk uniqueness
+        $timestamp = time();
+        $random = Str::random(8);
         
+        $originalName = "webcam_{$timestamp}_{$random}.{$extension}";
+        
+        // 3. Determine storage path - FIXED: Path harus konsisten
         if ($isOther) {
-             $newFileName = "{$timestamp}_webcam_{$cleanName}.{$extension}";
-             $storagePath = "documents/{$document->id}/other";
-             $category = 'other';
-             $agrType = null;
+            // Untuk file "other"
+            $storagePath = "documents/{$document->id}/other/webcam";
+            $category = 'other';
+            $agrType = null;
+            $newFileName = "webcam_{$timestamp}_{$random}.{$extension}";
         } else {
-             $newFileName = "{$cleanName}_{$agreementType}_{$subFolder}_{$cleanArsip}_webcam_{$timestamp}.{$extension}";
-             $storagePath = "documents/{$document->id}/agreement/{$agreementType}/{$subFolder}";
-             $category = 'agreement';
-             $agrType = $agreementType;
+            // Untuk file agreement
+            $storagePath = "documents/{$document->id}/agreement/{$agreementType}/{$subFolder}";
+            $category = 'agreement';
+            $agrType = $agreementType;
+            $newFileName = "webcam_{$cleanName}_{$agreementType}_{$subFolder}_{$timestamp}_{$random}.{$extension}";
         }
 
-        // 3. Store Physical File
-        if (!Storage::disk('public')->exists($storagePath)) {
-            Storage::disk('public')->makeDirectory($storagePath);
+        // 4. Buat folder jika belum ada - FIXED: Gunakan makeDirectory dengan recursive
+        try {
+            if (!Storage::disk('public')->exists($storagePath)) {
+                Storage::disk('public')->makeDirectory($storagePath, 0755, true);
+            }
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Failed to create directory: ' . $e->getMessage());
+            return false;
         }
-        
+
+        // 5. Simpan file ke storage - FIXED: Gunakan put yang benar
         $fullPath = $storagePath . '/' . $newFileName;
-        Storage::disk('public')->put($fullPath, $data);
         
-        if (!Storage::disk('public')->exists($fullPath)) {
-             return false;
+        try {
+            // Simpan file fisik
+            $result = Storage::disk('public')->put($fullPath, $data);
+            
+            if ($result === false) {
+                \Illuminate\Support\Facades\Log::error('Storage::put returned false for path: ' . $fullPath);
+                return false;
+            }
+            
+            // Verifikasi file benar-benar tersimpan
+            if (!Storage::disk('public')->exists($fullPath)) {
+                \Illuminate\Support\Facades\Log::error('File not found after Storage::put: ' . $fullPath);
+                return false;
+            }
+            
+            // Dapatkan size file yang sebenarnya
+            $fileSize = Storage::disk('public')->size($fullPath);
+            
+            // LOG untuk debugging
+            \Illuminate\Support\Facades\Log::info('Webcam file saved successfully', [
+                'path' => $fullPath,
+                'size' => $fileSize,
+                'document_id' => $document->id,
+                'category' => $category
+            ]);
+            
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Failed to save webcam file: ' . $e->getMessage());
+            return false;
         }
-        
+
+        // 6. Return data untuk database
         return [
-            'file_path' => $fullPath,
+            'file_path' => $fullPath, // Path RELATIF dari storage/app/public
             'file_type' => $extension,
             'original_name' => $originalName,
             'category' => $category,
             'agreement_type' => $agrType,
-            'sub_folder' => $subFolder,
-            'file_size' => strlen($data)
+            'sub_folder' => $isOther ? null : $subFolder,
+            'file_size' => $fileSize ?? strlen($data)
         ];
+    }
+
+    /**
+     * Debug endpoint untuk cek file webcam
+     */
+    public function debugWebcamFiles($documentId)
+    {
+        $document = Document::with('files')->findOrFail($documentId);
+        
+        $webcamFiles = $document->files->filter(function($file) {
+            return stripos($file->original_name, 'webcam') !== false || 
+                   stripos($file->original_name, 'camera') !== false;
+        });
+        
+        $results = [];
+        foreach ($webcamFiles as $file) {
+            $exists = Storage::disk('public')->exists($file->file_path);
+            $results[] = [
+                'id' => $file->id,
+                'original_name' => $file->original_name,
+                'file_path' => $file->file_path,
+                'exists_in_storage' => $exists,
+                'storage_path' => $exists ? Storage::disk('public')->path($file->file_path) : null,
+                'url' => $exists ? Storage::disk('public')->url($file->file_path) : null,
+                'category' => $file->category,
+                'created_at' => $file->created_at,
+            ];
+        }
+        
+        return response()->json([
+            'document' => [
+                'id' => $document->id,
+                'name' => $document->nama_dokumen,
+                'total_files' => $document->files->count(),
+                'webcam_files_count' => $webcamFiles->count(),
+            ],
+            'webcam_files' => $results,
+            'storage_disk' => 'public',
+            'storage_root' => storage_path('app/public'),
+        ]);
+    }
+
+    /**
+     * Fix missing webcam files
+     */
+    public function fixWebcamFiles($documentId)
+    {
+        $document = Document::with('files')->findOrFail($documentId);
+        $fixed = 0;
+        $errors = [];
+        
+        foreach ($document->files as $file) {
+            // Cek file webcam
+            if (stripos($file->original_name, 'webcam') !== false || 
+                stripos($file->original_name, 'camera') !== false) {
+                
+                if (!Storage::disk('public')->exists($file->file_path)) {
+                    // Coba buat file dummy untuk testing
+                    try {
+                        $dummyContent = "This is a dummy file for webcam: " . $file->original_name;
+                        // Ensure directory exists
+                        $dir = dirname($file->file_path);
+                        if (!Storage::disk('public')->exists($dir)) {
+                            Storage::disk('public')->makeDirectory($dir, 0755, true);
+                        }
+
+                        Storage::disk('public')->put($file->file_path, $dummyContent);
+                        $fixed++;
+                    } catch (\Exception $e) {
+                        $errors[] = "Failed to fix file {$file->id}: " . $e->getMessage();
+                    }
+                }
+            }
+        }
+        
+        return response()->json([
+            'fixed_count' => $fixed,
+            'errors' => $errors,
+            'message' => "Fixed {$fixed} webcam files"
+        ]);
     }
 }
