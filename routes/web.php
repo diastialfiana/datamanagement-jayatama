@@ -60,7 +60,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('documents/file/{id}', [DocumentController::class, 'downloadDocumentFile'])
         ->name('documents.download-file');
     Route::delete('documents/file/{id}', [DocumentController::class, 'destroyFile'])
-        ->name('documents.destroy-file');
+        ->name('documents.delete-file');
 
     // Self Change Password (All Users)
     Route::get('/change-password', [\App\Http\Controllers\ChangePasswordController::class, 'showForm'])->name('password.change.form');

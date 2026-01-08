@@ -47,7 +47,7 @@
                 <div class="mb-3">
                     <label for="category" class="form-label">Tipe Dokumen <span class="text-danger">*</span></label>
                     <select class="form-select" id="category" name="category" required>
-                        <option value="Kontrak" selected>File Kontrak</option>
+                        <option value="Perjanjian" selected>File Kontrak</option>
                         <option value="Lainnya">Dokumen Lainnya</option>
                     </select>
                 </div>
@@ -253,3 +253,6 @@
     }
 </style>
 @endsection
+
+<!-- Webcam Modal Component -->
+<x-webcam-modal />

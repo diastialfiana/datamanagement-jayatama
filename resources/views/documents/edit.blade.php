@@ -47,7 +47,7 @@
                 <div class="mb-3">
                     <label for="category" class="form-label">Tipe Dokumen <span class="text-danger">*</span></label>
                     <select class="form-select @error('category') is-invalid @enderror" id="category" name="category" required>
-                        <option value="Kontrak" {{ old('category', $document->category ?? 'Kontrak') == 'Kontrak' ? 'selected' : '' }}>File Kontrak</option>
+                        <option value="Perjanjian" {{ old('category', $document->category ?? 'Perjanjian') == 'Perjanjian' || old('category', $document->category) == 'agreement' ? 'selected' : '' }}>File Kontrak</option>
                         <option value="Lainnya" {{ old('category', $document->category ?? '') == 'Lainnya' ? 'selected' : '' }}>Dokumen Lainnya</option>
                     </select>
                     @error('category')
@@ -177,7 +177,7 @@
                                                     <i class="fas fa-download"></i>
                                                 </a>
                                                 <button type="button" class="btn btn-sm btn-link text-danger p-0" 
-                                                    onclick="deleteFile({{ $file->id }})" title="Hapus">
+                                                    onclick="confirmDelete('{{ route('documents.delete-file', $file->id) }}', '{{ $file->original_name }}')" title="Hapus">
                                                     <i class="fas fa-trash"></i>
                                                 </button>
                                             </div>
@@ -239,7 +239,7 @@
                                         <a href="{{ route('documents.download-file', $file->id) }}" class="btn btn-sm btn-link text-primary p-0 me-2">
                                             <i class="fas fa-download"></i>
                                         </a>
-                                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="deleteFile({{ $file->id }})">
+                                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="confirmDelete('{{ route('documents.delete-file', $file->id) }}', '{{ $file->original_name }}')">
                                             <i class="fas fa-trash"></i>
                                         </button>
                                     </div>
@@ -313,34 +313,6 @@
         }
     });
 
-    function deleteFile(fileId) {
-        if(confirm('Apakah Anda yakin ingin menghapus file ini secara permanen?')) {
-            // Using fetch API to delete
-            fetch(`{{ url('documents/file') }}/${fileId}`, {
-                method: 'DELETE',
-                headers: {
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                    'Content-Type': 'application/json'
-                }
-            })
-            .then(response => response.json())
-            .then(data => {
-                if(data.success) {
-                    // Remove row
-                    const row = document.getElementById(`file-row-${fileId}`);
-                    if(row) row.remove();
-                    // Optional: Show toast
-                    alert('File berhasil dihapus');
-                } else {
-                    alert('Gagal menghapus file: ' + data.message);
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Terjadi kesalahan saat menghapus file');
-            });
-        }
-    }
 </script>
 
 <style>
@@ -362,3 +334,9 @@
     }
 </style>
 @endsection
+
+<!-- Webcam Modal Component -->
+<x-webcam-modal />
+
+<!-- Delete Confirmation Modal -->
+<x-delete-modal />

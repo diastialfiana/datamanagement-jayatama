@@ -20,7 +20,7 @@ class UpdateDocumentRequest extends FormRequest
             'no_arsip' => 'nullable|string|max:100',
             'nip' => 'nullable|string|max:50',
             'no_dokumen' => 'nullable|string|max:100',
-            'deskripsi' => 'required|string',
+            'deskripsi' => 'nullable|string',
             'tanggal_dokumen' => 'required|date',
             // 'file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120', // Legacy single file
             'files_agreement' => 'nullable|array',

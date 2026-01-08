@@ -84,7 +84,7 @@ class DocumentController extends Controller
         
         $validated = $request->validate([
             'nama_dokumen' => 'required|string|max:255',
-            'deskripsi' => 'required|string',
+            'deskripsi' => 'nullable|string',
             'tanggal_dokumen' => 'required|date',
             'category' => 'required|string',
             'agreement_type' => 'nullable|required_if:category,Perjanjian|string',
@@ -128,61 +128,84 @@ class DocumentController extends Controller
                 $subFolders = ['p1', 'p2', 'p3', 'p4', 'p5'];
                 
                 foreach ($subFolders as $subFolder) {
+                    // A. Standard Files
                     if (isset($request->files_agreement[$subFolder])) {
                         foreach ($request->files_agreement[$subFolder] as $index => $file) {
-                            $extension = $file->getClientOriginalExtension();
-                            $cleanName = Str::slug($validated['nama_dokumen']);
-                            $cleanArsip = Str::slug($validated['no_arsip'] ?? 'na');
-                            
-                            // Naming format: nama_dokumen_rehire_p2_noarsip_index.ext
-                            $newFileName = "{$cleanName}_{$agreementType}_{$subFolder}_{$cleanArsip}_{$index}." . $extension;
-                            
-                            // Storage path: documents/{id}/agreement/{type}/{subfolder}/
-                            $storagePath = "documents/{$document->id}/agreement/{$agreementType}/{$subFolder}";
-                            $path = $file->storeAs($storagePath, $newFileName, 'public');
-                            
-                            // Save to document_files
-                            $document->files()->create([
-                                'file_path' => $path,
-                                'file_type' => $extension,
-                                'original_name' => $file->getClientOriginalName(),
-                                'category' => 'agreement',
-                                'agreement_type' => $agreementType,
-                                'sub_folder' => $subFolder,
-                                'file_size' => $file->getSize()
-                            ]);
-                            
-                            if (!$mainFilePath) {
-                                $mainFilePath = $path;
-                                $mainFileType = $extension;
+                            $result = $this->savePhysicalFile($file, $validated, $subFolder, $agreementType, $index, $document);
+                            if ($result) {
+                                // Save to document_files
+                                $document->files()->create($result);
+                                if (!$mainFilePath) {
+                                    $mainFilePath = $result['file_path'];
+                                    $mainFileType = $result['file_type'];
+                                }
+                                $filesProcessed++;
                             }
-                            $filesProcessed++;
+                        }
+                    }
+                    
+                    // B. Webcam Files (Base64)
+                    // Input name format: webcam_files_agreement[p1][]
+                    if ($request->has("webcam_files_agreement.{$subFolder}")) {
+                        $webcamFiles = $request->input("webcam_files_agreement.{$subFolder}");
+                        if (is_array($webcamFiles)) {
+                            foreach ($webcamFiles as $index => $base64String) {
+                                $result = $this->storeBase64File($base64String, $validated, $subFolder, $agreementType, $document);
+                                if ($result) {
+                                    $document->files()->create($result);
+                                    if (!$mainFilePath) {
+                                        $mainFilePath = $result['file_path'];
+                                        $mainFileType = $result['file_type'];
+                                    }
+                                    $filesProcessed++;
+                                }
+                            }
                         }
                     }
                 }
             }
             
             // 2. Process Other Files
+            // A. Standard Files
             if ($request->hasFile('files_other')) {
                 foreach ($request->file('files_other') as $index => $file) {
-                    $extension = $file->getClientOriginalExtension();
-                    $fileName = time() . '_' . $index . '_' . Str::slug($file->getClientOriginalName()) . '.' . $extension;
-                    $storagePath = "documents/{$document->id}/other";
-                    $path = $file->storeAs($storagePath, $fileName, 'public');
-                    
-                    $document->files()->create([
-                        'file_path' => $path,
-                        'file_type' => $extension,
-                        'original_name' => $file->getClientOriginalName(),
-                        'category' => 'other',
-                        'file_size' => $file->getSize()
-                    ]);
-                    
-                    if (!$mainFilePath) {
-                        $mainFilePath = $path;
-                        $mainFileType = $extension;
+                     $extension = $file->getClientOriginalExtension();
+                     $fileName = time() . '_' . $index . '_' . Str::slug($file->getClientOriginalName()) . '.' . $extension;
+                     $storagePath = "documents/{$document->id}/other";
+                     $path = $file->storeAs($storagePath, $fileName, 'public');
+                     
+                     $document->files()->create([
+                         'file_path' => $path,
+                         'file_type' => $extension,
+                         'original_name' => $file->getClientOriginalName(),
+                         'category' => 'other',
+                         'file_size' => $file->getSize()
+                     ]);
+                     
+                     if (!$mainFilePath) {
+                         $mainFilePath = $path;
+                         $mainFileType = $extension;
+                     }
+                     $filesProcessed++;
+                }
+            }
+
+            // B. Webcam Files (Base64)
+            if ($request->has('webcam_files_other')) {
+                $webcamFiles = $request->input('webcam_files_other');
+                if (is_array($webcamFiles)) {
+                    foreach ($webcamFiles as $index => $base64String) {
+                         // Mock validated data for generic file
+                         $result = $this->storeBase64File($base64String, $validated, 'other', null, $document, true);
+                         if ($result) {
+                             $document->files()->create($result);
+                             if (!$mainFilePath) {
+                                 $mainFilePath = $result['file_path'];
+                                 $mainFileType = $result['file_type'];
+                             }
+                             $filesProcessed++;
+                         }
                     }
-                    $filesProcessed++;
                 }
             }
             
@@ -336,12 +359,11 @@ class DocumentController extends Controller
         // Authorization sudah dihandle oleh policy via authorizeResource
         
         // Delete all physical files
-        Storage::disk('public')->deleteDirectory('documents/' . $document->id);
+        if (Storage::disk('public')->exists('documents/' . $document->id)) {
+            Storage::disk('public')->deleteDirectory('documents/' . $document->id);
+        }
         
-        // Delete records (cascade should handle it if set, but good to be explicit or let DB handle)
-        // Since we didn't set cascade in migration explicitly in previous turn (assumed), 
-        // let's manually delete if needed, or rely on model boot.
-        // Assuming simple delete for now.
+        // Delete records
         $document->files()->delete();
         $document->delete();
         
@@ -355,15 +377,17 @@ class DocumentController extends Controller
         $this->authorize('update', $file->document);
         
         try {
+            // Cek file fisik, hapus jika ada
             if (Storage::disk('public')->exists($file->file_path)) {
                 Storage::disk('public')->delete($file->file_path);
             }
             
+            // Hapus record database
             $file->delete();
             
-            return response()->json(['success' => true, 'message' => 'File berhasil dihapus']);
+            return redirect()->back()->with('success', 'File berhasil dihapus.');
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'Gagal menghapus file'], 500);
+            return redirect()->back()->with('error', 'Gagal menghapus file: ' . $e->getMessage());
         }
     }
 
@@ -373,9 +397,16 @@ class DocumentController extends Controller
         // Authorization manual untuk custom method
         $this->authorize('view', $document);
         
+        // Cek apakah file fisik ada
+        $filePath = storage_path('app/public/' . $document->file_path);
+        if (!file_exists($filePath)) {
+            return redirect()->back()->with('error', 'File fisik tidak ditemukan di server.');
+        }
+        
         if ($document->isPdf()) {
-            return response()->file(storage_path('app/public/' . $document->file_path));
+            return response()->file($filePath);
         } else {
+            // Untuk image atau file lain, gunakan view khusus
             return view('documents.view', compact('document'));
         }
     }
@@ -388,19 +419,17 @@ class DocumentController extends Controller
         $filePath = storage_path('app/public/' . $document->file_path);
 
         if (!file_exists($filePath)) {
-            abort(404, 'Physical file not found');
+            // Jangan abort 404 agar user tetap di halaman aplikasi dengan pesan error
+            return redirect()->back()->with('error', 'File fisik tidak ditemukan. Gagal mendownload.');
         }
 
-        // Get MIME type explicitly
-        // default to octet-stream if unknown
-        $mime = mime_content_type($filePath) ?: 'application/octet-stream';
+        // Generate Filename yang Valid
+        // Gunakan slug untuk nama dokumen agar aman dari karakter aneh
+        $safeName = \Illuminate\Support\Str::slug($document->nama_dokumen);
+        $extension = $document->file_type;
+        $customFileName = "{$safeName}.{$extension}";
 
-        $customFileName = $document->nama_dokumen . '.' . $document->file_type;
-        $headers = [
-            'Content-Type' => $mime,
-        ];
-
-        return response()->download($filePath, $customFileName, $headers);
+        return response()->download($filePath, $customFileName);
     }
 
     public function downloadZip(Document $document)
@@ -408,24 +437,45 @@ class DocumentController extends Controller
         $this->authorize('view', $document);
         
         // 1. ZIP Filename: nama_dokumen_noarsip.zip
-        // Gunakan underscore sebagai separator
         $docName = Str::slug($document->nama_dokumen, '_');
         $noArsip = $document->no_arsip ? Str::slug($document->no_arsip, '_') : 'no-arsip';
         
         $zipFileName = "{$docName}_{$noArsip}.zip";
-        $zipPath = storage_path('app/public/temp/' . $zipFileName);
+        $tempDir = storage_path('app/public/temp');
+        $zipPath = $tempDir . '/' . $zipFileName;
         
-        if (!file_exists(dirname($zipPath))) {
-            mkdir(dirname($zipPath), 0755, true);
+        // Ensure Temp Directory Exists
+        if (!file_exists($tempDir)) {
+            mkdir($tempDir, 0755, true);
         }
+        
+        // 2. Count Valid Files to add
+        $validFilesCount = 0;
         
         $zip = new \ZipArchive;
         if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === TRUE) {
             foreach ($document->files as $file) {
-                // Gunakan helper untuk menentukan path internal ZIP sesuai aturan
-                $this->addFileToZip($zip, $file);
+                // Return true if file exists and added
+                if ($this->addFileToZip($zip, $file)) {
+                    $validFilesCount++;
+                }
             }
             $zip->close();
+        }
+        
+        // 3. Validation: If no files were valid/added
+        if ($validFilesCount === 0) {
+            // Clean up empty zip if created
+            if (file_exists($zipPath)) {
+                @unlink($zipPath);
+            }
+            
+            return redirect()->back()->with('error', 'Tidak ada file fisik yang dapat diunduh (File mungkin hilang dari storage).');
+        }
+        
+        // Final sanity check before download
+        if (!file_exists($zipPath)) {
+             return redirect()->back()->with('error', 'Gagal membuat file ZIP.');
         }
         
         return response()->download($zipPath)->deleteFileAfterSend(true);
@@ -436,21 +486,19 @@ class DocumentController extends Controller
         // Eager load document to ensure relationship exists
         $documentFile = \App\Models\DocumentFile::with('document')->findOrFail($id);
         
-        // Ensure document relation is valid
-        if (!$documentFile->document) {
-            abort(404, 'Document not found for this file');
-        }
-
-        // Authorize action on the Parent Document
+        // Authorize action
         $this->authorize('view', $documentFile->document);
         
         $filePath = storage_path('app/public/' . $documentFile->file_path);
         
         if (!file_exists($filePath)) {
-            abort(404, 'Physical file not found');
+            // Return a placeholder image or error text
+            // abort(404, 'Physical file not found');
+            // Better UX: Return a generated image saying "File Missing"
+            // For now, simple 404 but we can improve
+             abort(404, 'File fisik tidak ditemukan di server.');
         }
 
-        // Return file directly with correct headers (handled by Laravel)
         return response()->file($filePath);
     }
 
@@ -492,19 +540,21 @@ class DocumentController extends Controller
             return redirect()->back()->with('error', 'Tidak ada dokumen untuk di-download.');
         }
         
-        if ($documents->count() === 1) {
-            return $this->downloadZip($documents->first());
-        }
-
-        // BULK DOWNLOAD (> 1 Doc)
-        $zipName = 'All_Documents_' . date('Ymd_His') . '.zip';
-        $zipPath = storage_path('app/public/temp/' . $zipName);
+        // If only 1 document and not bulk mode explicitly, we could redirect to single download,
+        // but typically 'Download All' implies a list context. 
+        // If the filtered result is just 1 doc, standard flow works (folder inside zip).
         
-        if (!file_exists(dirname($zipPath))) {
-            mkdir(dirname($zipPath), 0755, true);
+        $zipName = 'All_Documents_' . date('Ymd_His') . '.zip';
+        $tempDir = storage_path('app/public/temp');
+        $zipPath = $tempDir . '/' . $zipName;
+        
+        if (!file_exists($tempDir)) {
+            mkdir($tempDir, 0755, true);
         }
 
+        $validFilesTotal = 0;
         $zip = new \ZipArchive;
+        
         if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === TRUE) {
             foreach ($documents as $doc) {
                 // Folder Root per Dokumen: nama_dokumen_noarsip
@@ -512,11 +562,22 @@ class DocumentController extends Controller
                 $noArsip = $doc->no_arsip ? Str::slug($doc->no_arsip, '_') : 'no-arsip';
                 $rootFolder = "{$docName}_{$noArsip}";
                 
+                // Track files per document to avoid empty folders if desired, 
+                // but empty folders are harmless. We care about TOTAL valid files.
                 foreach ($doc->files as $file) {
-                    $this->addFileToZip($zip, $file, $rootFolder);
+                    if ($this->addFileToZip($zip, $file, $rootFolder)) {
+                        $validFilesTotal++;
+                    }
                 }
             }
             $zip->close();
+        }
+        
+        if ($validFilesTotal === 0) {
+            if (file_exists($zipPath)) {
+                @unlink($zipPath);
+            }
+            return redirect()->back()->with('error', 'Tidak ada file fisik yang dapat diunduh dari dokumen yang dipilih.');
         }
 
         return response()->download($zipPath)->deleteFileAfterSend(true);
@@ -532,19 +593,22 @@ class DocumentController extends Controller
      * @param \ZipArchive $zip
      * @param \App\Models\DocumentFile $file
      * @param string|null $rootFolder Optional prefix folder (untuk bulk download)
+     * @return bool True if file added successfully, False otherwise
      */
     private function addFileToZip(\ZipArchive $zip, $file, $rootFolder = null)
     {
+        // Pastikan path relatif tidak diawali slash utk storage::disk('public') vs absolute path
+        // Di DB kita simpan relative path: documents/1/xxx.jpg
+        // Helper storage_path('app/public/') menambahkan prefix absolute.
         $realPath = storage_path('app/public/' . $file->file_path);
         
         if (!file_exists($realPath)) {
-            return;
+            return false;
         }
 
         // Tentukan Folder Structure
         if ($file->category === 'agreement') {
             // Format Title Case untuk Folder: "New Hire", "Rehire"
-            // Asumsi value di db: 'new_hire', 'rehire' atau 'new-hire'. Kita normalisasi replace _/- jadi spasi lalu Title Case.
             $rawType = $file->agreement_type ?? 'Other';
             $typeClean = ucwords(str_replace(['_', '-'], ' ', $rawType));
             
@@ -561,7 +625,8 @@ class DocumentController extends Controller
             $internalPath = $rootFolder . '/' . $internalPath;
         }
 
-        $zip->addFile($realPath, $internalPath);
+        // Gunakan addFile dengan path absolute di server -> path di dalam ZIP
+        return $zip->addFile($realPath, $internalPath);
     }
 
     /**
@@ -659,5 +724,98 @@ class DocumentController extends Controller
         }
 
         return Excel::download(new DocumentsExport($filters), $filename);
+    }
+
+    // --- HELPER METHODS ---
+
+    private function savePhysicalFile($file, $validated, $subFolder, $agreementType, $index, $document)
+    {
+        $extension = $file->getClientOriginalExtension();
+        $cleanName = Str::slug($validated['nama_dokumen']);
+        $cleanArsip = Str::slug($validated['no_arsip'] ?? 'na');
+        
+        $newFileName = "{$cleanName}_{$agreementType}_{$subFolder}_{$cleanArsip}_{$index}." . $extension;
+        $storagePath = "documents/{$document->id}/agreement/{$agreementType}/{$subFolder}";
+        
+        $path = $file->storeAs($storagePath, $newFileName, 'public');
+        
+        if (!$path || !Storage::disk('public')->exists($path)) {
+            return false;
+        }
+
+        return [
+            'file_path' => $path,
+            'file_type' => $extension,
+            'original_name' => $file->getClientOriginalName(),
+            'category' => 'agreement',
+            'agreement_type' => $agreementType,
+            'sub_folder' => $subFolder,
+            'file_size' => $file->getSize()
+        ];
+    }
+
+    /**
+     * Store Base64 Image from Webcam
+     */
+    private function storeBase64File($base64String, $validated, $subFolder, $agreementType, $document, $isOther = false)
+    {
+        // 1. Validate Base64
+        if (!preg_match('/^data:image\/(\w+);base64,/', $base64String, $type)) {
+            return false;
+        }
+
+        $extension = strtolower($type[1]); // jpg, png
+        if (!in_array($extension, ['jpg', 'jpeg', 'png'])) {
+            return false;
+        }
+
+        $data = substr($base64String, strpos($base64String, ',') + 1);
+        $data = base64_decode($data);
+        
+        if ($data === false) {
+            return false;
+        }
+
+        // 2. Generate Name
+        $cleanName = Str::slug($validated['nama_dokumen']);
+        $cleanArsip = Str::slug($validated['no_arsip'] ?? 'na');
+        $timestamp = microtime(true) * 10000;
+        
+        // Original Name dummy
+        $originalName = "camera_capture_{$timestamp}.{$extension}";
+        
+        if ($isOther) {
+             $newFileName = "{$timestamp}_webcam_{$cleanName}.{$extension}";
+             $storagePath = "documents/{$document->id}/other";
+             $category = 'other';
+             $agrType = null;
+        } else {
+             $newFileName = "{$cleanName}_{$agreementType}_{$subFolder}_{$cleanArsip}_webcam_{$timestamp}.{$extension}";
+             $storagePath = "documents/{$document->id}/agreement/{$agreementType}/{$subFolder}";
+             $category = 'agreement';
+             $agrType = $agreementType;
+        }
+
+        // 3. Store Physical File
+        if (!Storage::disk('public')->exists($storagePath)) {
+            Storage::disk('public')->makeDirectory($storagePath);
+        }
+        
+        $fullPath = $storagePath . '/' . $newFileName;
+        Storage::disk('public')->put($fullPath, $data);
+        
+        if (!Storage::disk('public')->exists($fullPath)) {
+             return false;
+        }
+        
+        return [
+            'file_path' => $fullPath,
+            'file_type' => $extension,
+            'original_name' => $originalName,
+            'category' => $category,
+            'agreement_type' => $agrType,
+            'sub_folder' => $subFolder,
+            'file_size' => strlen($data)
+        ];
     }
 }

@@ -18,7 +18,7 @@ class StoreDocumentRequest extends FormRequest
             'no_arsip' => 'nullable|string|max:100',
             'nip' => 'nullable|string|max:50',
             'no_dokumen' => 'nullable|string|max:100',
-            'deskripsi' => 'required|string',
+            'deskripsi' => 'nullable|string',
             'tanggal_dokumen' => 'required|date',
             'file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120'
         ];

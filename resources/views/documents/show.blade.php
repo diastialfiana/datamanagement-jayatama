@@ -19,6 +19,9 @@
                         <a href="{{ route('documents.edit', $document) }}" class="btn btn-warning btn-sm">
                             <i class="fas fa-edit me-1"></i> Edit
                         </a>
+                        <button type="button" class="btn btn-danger btn-sm ms-1" data-bs-toggle="modal" data-bs-target="#deleteStaticModal">
+                            <i class="fas fa-trash-alt me-1"></i> Hapus
+                        </button>
                         @endif
                     </div>
                 </div>
@@ -155,7 +158,7 @@
                                                     </div>
                                                     <div>
                                                         <button type="button" class="btn btn-light btn-sm text-info me-1" 
-                                                            onclick="openFilePreview('{{ route('documents.view-file', $file->id) }}', '{{ route('documents.download-file', $file->id) }}', '{{ $file->original_name }}', '{{ $file->file_type }}')"
+                                                            onclick="openFilePreview('{{ $file->isImage() ? asset('storage/' . $file->file_path) : route('documents.view-file', $file->id) }}', '{{ route('documents.download-file', $file->id) }}', '{{ $file->original_name }}', '{{ $file->file_type }}')"
                                                             title="Preview">
                                                             <i class="fas fa-eye"></i>
                                                         </button>
@@ -201,7 +204,7 @@
                             </div>
                             <div>
                                 <button type="button" class="btn btn-light btn-sm text-info me-1" 
-                                    onclick="openFilePreview('{{ route('documents.view-file', $file->id) }}', '{{ route('documents.download-file', $file->id) }}', '{{ $file->original_name }}', '{{ $file->file_type }}')"
+                                    onclick="openFilePreview('{{ $file->isImage() ? asset('storage/' . $file->file_path) : route('documents.view-file', $file->id) }}', '{{ route('documents.download-file', $file->id) }}', '{{ $file->original_name }}', '{{ $file->file_type }}')"
                                     title="Preview">
                                     <i class="fas fa-eye"></i>
                                 </button>
@@ -216,7 +219,7 @@
             </div>
             @endif
             
-            @if($document->files->isEmpty())
+            @if($document->files->count() === 0)
              <div class="alert alert-warning">
                  <i class="fas fa-exclamation-triangle me-2"></i> Tidak ada file fisik yang terlampir pada dokumen ini.
              </div>
@@ -227,6 +230,122 @@
 
 <!-- Component Preview Modal -->
 <x-file-preview-modal />
+
+<!-- ===================== REDESIGNED DELETE MODAL ONLY ===================== -->
+@if(auth()->user()->isSuperAdmin())
+<div class="modal fade" id="deleteStaticModal" tabindex="-1" aria-labelledby="deleteStaticModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="background: white; border-top: 4px solid #e74c3c; border-radius: 12px; overflow: hidden;">
+            <!-- Modal Header dengan gradient merah -->
+            <div class="modal-header border-0" style="background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);">
+                <h5 class="modal-title fw-bold text-white" id="deleteStaticModalLabel">
+                    <i class="fas fa-exclamation-triangle me-2"></i>Konfirmasi Penghapusan
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            
+            <!-- Modal Body - Base Putih dengan font gelap -->
+            <div class="modal-body p-4 text-center" style="background-color: white;">
+                <!-- Warning Icon dengan circle merah -->
+                <div class="warning-icon-container mb-3">
+                    <div class="circle-icon" style="
+                        width: 80px;
+                        height: 80px;
+                        background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+                        border-radius: 50%;
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        box-shadow: 0 4px 15px rgba(231, 76, 60, 0.3);
+                        margin-bottom: 1rem;
+                    ">
+                        <i class="fas fa-trash-alt text-white fa-2x"></i>
+                    </div>
+                </div>
+                
+                <!-- Pesan Konfirmasi -->
+                <h5 class="mb-2" style="color: #2c3e50; font-weight: 600; font-size: 1.25rem;">
+                    Hapus Dokumen Permanen?
+                </h5>
+                
+                <p class="mb-3" style="color: #7f8c8d; line-height: 1.5;">
+                    Anda akan menghapus dokumen:
+                </p>
+                
+                <!-- Nama Dokumen yang akan dihapus -->
+                <div class="document-name-box mb-4 p-3" style="
+                    background-color: #fff8e1;
+                    border: 2px solid #f39c12;
+                    border-radius: 8px;
+                    border-left: 4px solid #f39c12;
+                ">
+                    <strong style="color: #e74c3c; font-size: 1.1rem;">
+                        <i class="fas fa-file-alt me-2"></i>"{{ $document->nama_dokumen }}"
+                    </strong>
+                </div>
+                
+                <!-- Warning Alert dengan border kiri merah -->
+                <div class="alert border-0 mb-4" style="
+                    background-color: #fdeaea;
+                    border-left: 4px solid #e74c3c;
+                    color: #c0392b;
+                    text-align: left;
+                    border-radius: 0 6px 6px 0;
+                ">
+                    <div class="d-flex align-items-start">
+                        <i class="fas fa-skull-crossbones me-2 mt-1" style="color: #e74c3c;"></i>
+                        <div>
+                            <strong>PERINGATAN!</strong>
+                            <p class="mb-0 small" style="color: #c0392b;">
+                                Semua file terkait dokumen ini akan dihapus dari server dan <u>tidak dapat dikembalikan</u>.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Modal Footer dengan button merah/kuning -->
+            <div class="modal-footer border-top border-light justify-content-center pb-4 pt-3" style="background-color: #f8f9fa;">
+                <!-- Button Batal (Kuning) -->
+                <button type="button" class="btn btn-lg px-4 me-2" data-bs-dismiss="modal" 
+                    style="
+                        background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
+                        border: none;
+                        color: white;
+                        font-weight: 500;
+                        min-width: 120px;
+                        border-radius: 6px;
+                    ">
+                    <i class="fas fa-times me-1"></i> Batal
+                </button>
+                
+                <!-- Button Hapus (Merah) -->
+                <form action="{{ route('documents.destroy', $document) }}" method="POST" class="d-inline">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="btn btn-lg px-4 fw-bold" 
+                        style="
+                            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+                            border: none;
+                            color: white;
+                            box-shadow: 0 4px 15px rgba(231, 76, 60, 0.4);
+                            min-width: 120px;
+                            border-radius: 6px;
+                            transition: all 0.2s ease;
+                        "
+                        onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(231, 76, 60, 0.5)';"
+                        onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(231, 76, 60, 0.4)';"
+                        onmousedown="this.style.transform='scale(0.98)';"
+                        onmouseup="this.style.transform='translateY(-2px)';">
+                        <i class="fas fa-trash-alt me-1"></i> Hapus
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+<!-- ===================== END REDESIGNED DELETE MODAL ===================== -->
 
 <style>
     .accordion-button:not(.collapsed) {
@@ -244,6 +363,44 @@
     }
     .modal-body {
         background-color: #525659; /* Standard PDF viewer background color */
+    }
+    
+    /* Animasi untuk modal delete yang baru */
+    #deleteStaticModal .modal-content {
+        animation: modalSlideIn 0.3s ease-out;
+    }
+    
+    @keyframes modalSlideIn {
+        from {
+            opacity: 0;
+            transform: translateY(-30px) scale(0.95);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+    
+    /* Hover effects untuk buttons */
+    .modal-footer .btn {
+        transition: all 0.2s ease;
+    }
+    
+    /* Icon animation */
+    .circle-icon {
+        animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+        0% {
+            box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.4);
+        }
+        70% {
+            box-shadow: 0 0 0 10px rgba(231, 76, 60, 0);
+        }
+        100% {
+            box-shadow: 0 0 0 0 rgba(231, 76, 60, 0);
+        }
     }
 </style>
 @endsection

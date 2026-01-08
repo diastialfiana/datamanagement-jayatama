@@ -22,7 +22,7 @@
                             @error('password')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
-                            <div class="form-text text-muted">Minimal 8 karakter.</div>
+                            <div class="form-text text-muted">Minimal 8 huruf.</div>
                         </div>
 
                         <div class="mb-3">

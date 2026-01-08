@@ -152,42 +152,54 @@
     function savePhoto() {
         const canvas = document.getElementById('webcamCanvas');
         
+        // Convert to Base64
+        const base64Data = canvas.toDataURL('image/jpeg', 0.95);
+        
+        // 1. Update UI (Visual Feedback) via File Input (Optional/Fragile but good for UX)
+        // We still do this so the user sees "1 file selected" in the UI list if possible
         canvas.toBlob(function(blob) {
-            // Create a File object
             const fileName = "camera_capture_" + new Date().getTime() + ".jpg";
             const file = new File([blob], fileName, { type: "image/jpeg" });
-            
-            // Add file to the target input
             addFileToInput(targetInputId, file);
-            
-            // Close modal
-            activeWebcamModal.hide();
         }, 'image/jpeg', 0.95);
+
+        // 2. Create Hidden Input for Reliable Server Transmission
+        // Find the target input to get its name structure
+        const targetInput = document.getElementById(targetInputId);
+        if (targetInput) {
+            const originalName = targetInput.getAttribute('name'); // e.g., files_agreement[p1][]
+            
+            // Construct hidden input name: webcam_files_agreement[p1][]
+            // We just prefix "webcam_" to the valid name
+            // If name is files_agreement[p1][], result: webcam_files_agreement[p1][]
+            const hiddenInputName = "webcam_" + originalName;
+            
+            const hiddenInput = document.createElement('input');
+            hiddenInput.type = 'hidden';
+            hiddenInput.name = hiddenInputName;
+            hiddenInput.value = base64Data;
+            
+            // Append to the form
+            targetInput.form.appendChild(hiddenInput);
+        }
+
+        // Close modal
+        activeWebcamModal.hide();
     }
 
     function addFileToInput(inputId, file) {
         const input = document.getElementById(inputId);
-        if (!input) {
-            console.error("Target input not found: " + inputId);
-            return;
-        }
+        if (!input) return;
 
-        // Create a DataTransfer to manipulate files
+        // Visual update only - actual upload checks hidden inputs
         const dataTransfer = new DataTransfer();
-        
-        // Add existing files first (if we want to append) or just the new one
-        // User requirements usually imply adding to the list for multi-file inputs
         if (input.multiple) {
             Array.from(input.files).forEach(f => dataTransfer.items.add(f));
         }
-        
         dataTransfer.items.add(file);
-        
-        // Update input files
         input.files = dataTransfer.files;
         
-        // Trigger change event so previews in the parent page update
-        const event = new Event('change', { bubbles: true });
-        input.dispatchEvent(event);
+        // Trigger change for UI preview script
+        input.dispatchEvent(new Event('change', { bubbles: true }));
     }
 </script>

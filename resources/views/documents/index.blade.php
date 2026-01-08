@@ -61,7 +61,7 @@
                                                 <label class="form-label small text-muted">Tipe Dokumen</label>
                                                 <select class="form-select form-select-sm" name="category">
                                                     <option value="">Semua</option>
-                                                    <option value="Perjanjian" {{ request('category') == 'Perjanjian' ? 'selected' : '' }}>Perjanjian</option>
+                                                    <option value="Perjanjian" {{ request('category') == 'Perjanjian' ? 'selected' : '' }}>Kontrak</option>
                                                     <option value="Lainnya" {{ request('category') == 'Lainnya' ? 'selected' : '' }}>Lainnya</option>
                                                 </select>
                                             </div>
@@ -174,27 +174,25 @@
                                                 </span>
                                             </td>
                                             <td class="text-center">
-                                                <div class="d-flex justify-content-center">
-                                                    <div class="d-flex gap-2">
-                                                        <a href="{{ route('documents.show', $doc) }}" 
-                                                           class="btn btn-outline-info btn-sm" 
-                                                           title="Detail">
-                                                            <i class="fas fa-eye"></i>
-                                                        </a>
-                                                        @if(auth()->user()->isSuperAdmin())
-                                                        <a href="{{ route('documents.edit', $doc) }}" 
-                                                           class="btn btn-outline-primary btn-sm" 
-                                                           title="Edit">
-                                                            <i class="fas fa-edit"></i>
-                                                        </a>
-                                                        <button type="button" 
-                                                                class="btn btn-outline-danger btn-sm" 
-                                                                title="Hapus"
-                                                                onclick="confirmDelete({{ $doc->id }}, '{{ $doc->nama_dokumen }}')">
-                                                            <i class="fas fa-trash"></i>
-                                                        </button>
-                                                        @endif
-                                                    </div>
+                                                <div class="d-flex justify-content-center gap-2">
+                                                   <a href="{{ route('documents.show', $doc) }}" 
+                                                       class="btn btn-outline-info btn-sm" 
+                                                       title="Detail Dokumen">
+                                                        <i class="fas fa-info-circle"></i>
+                                                    </a>
+                                                    <a href="{{ route('documents.view', $doc->id) }}" 
+                                                       target="_blank"
+                                                       class="btn btn-outline-primary btn-sm" 
+                                                       title="Preview File">
+                                                        <i class="fas fa-eye"></i>
+                                                    </a>
+                                                    @if(auth()->user()->isSuperAdmin())
+                                                    <a href="{{ route('documents.edit', $doc) }}" 
+                                                       class="btn btn-outline-warning btn-sm" 
+                                                       title="Edit Dokumen">
+                                                        <i class="fas fa-edit"></i>
+                                                    </a>
+                                                    @endif
                                                 </div>
                                             </td>
                                         </tr>
@@ -241,38 +239,6 @@
                         </div>
                     </div>
 
-<!-- Delete Confirmation Modal -->
-<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header bg-danger text-white">
-                <h5 class="modal-title">
-                    <i class="fas fa-exclamation-triangle me-2"></i>Konfirmasi Hapus
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p>Apakah Anda yakin ingin menghapus dokumen <strong id="documentName"></strong>?</p>
-                <p class="text-danger mb-0">
-                    <small><i class="fas fa-info-circle me-1"></i>Data yang dihapus tidak dapat dikembalikan.</small>
-                </p>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                    <i class="fas fa-times me-1"></i> Batal
-                </button>
-                <form id="deleteForm" method="POST" style="display: inline;">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="btn btn-danger">
-                        <i class="fas fa-trash me-1"></i> Hapus
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-
 <style>
     .card {
         border-radius: 10px;
@@ -298,32 +264,6 @@
         font-size: 0.9rem;
     }
     
-    .bg-gradient-primary {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
-    }
-    
-    .bg-gradient-danger {
-        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%) !important;
-    }
-    
-    .bg-gradient-success {
-        background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%) !important;
-    }
-    
-    .bg-gradient-warning {
-        background: linear-gradient(135deg, #f6d365 0%, #fda085 100%) !important;
-    }
-    
-    .form-control:focus {
-        border-color: #667eea;
-        box-shadow: 0 0 0 0.25rem rgba(102, 126, 234, 0.25);
-    }
-    
-    /* Custom styles for button spacing */
-    .d-flex.gap-2 > * {
-        margin: 0;
-    }
-    
     .btn-sm {
         padding: 0.25rem 0.5rem;
         font-size: 0.875rem;
@@ -334,26 +274,19 @@
         align-items: center;
         justify-content: center;
     }
-    
-    .btn-sm i {
-        font-size: 0.875rem;
-    }
 </style>
 
 <script>
-    function confirmDelete(id, name) {
-        document.getElementById('documentName').textContent = name;
-        document.getElementById('deleteForm').action = `/documents/${id}`;
-        
-        const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
-        deleteModal.show();
-    }
+    // Hanya script utility sederhana yang tersisa
+    // Logika delete sudah dipindah ke komponen modal
     
     // Auto focus search input
     document.addEventListener('DOMContentLoaded', function() {
         const searchInput = document.querySelector('input[name="search"]');
         if (searchInput && !searchInput.value) {
-            searchInput.focus();
+            setTimeout(() => {
+                searchInput.focus();
+            }, 100);
         }
     });
 </script>
